@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Altrex — Production & OEE Console</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+:root{
+  --brand:#3b82f6; --ai:#8b5cf6; --alert:#e6435f; --warn:#d6a52a; --ok:#2bb673;
+  --font-display:'IBM Plex Sans', Arial, sans-serif;
+  --font-mono:'IBM Plex Mono','Courier New', monospace;
+  --radius:10px; --sidebar-w:230px;
+}
+html[data-theme="dark"]{
+  --bg:#0a0d11; --panel:#10151b; --panel-2:#161c24; --panel-3:#1a212b;
+  --line:#212a35; --text:#dde3ea; --text-dim:#aab3c0; --muted:#6b7686;
+  --shadow:0 8px 24px rgba(0,0,0,.35); --sidebar-bg:#0c1015; --topbar-bg:rgba(10,13,17,.85);
+}
+html[data-theme="light"]{
+  --bg:#f3f4f7; --panel:#ffffff; --panel-2:#fafbfc; --panel-3:#f1f3f6;
+  --line:#e3e7ee; --text:#1c2330; --text-dim:#454f5e; --muted:#7a8494;
+  --shadow:0 4px 18px rgba(20,30,50,.07); --sidebar-bg:#171c26; --topbar-bg:rgba(255,255,255,.85);
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{background:var(--bg); color:var(--text); font-family:var(--font-display); display:flex; min-height:100vh;}
+a{color:inherit; text-decoration:none;}
+::-webkit-scrollbar{width:6px; height:6px;}
+::-webkit-scrollbar-thumb{background:var(--line); border-radius:6px;}
+
+/* ===== Sidebar ===== */
+.sidebar{width:var(--sidebar-w); flex-shrink:0; background:var(--sidebar-bg); border-right:1px solid rgba(255,255,255,.06);
+  display:flex; flex-direction:column; padding:18px 14px; position:fixed; left:0; top:0; height:100vh; z-index:40; transition:width .2s ease; overflow-y:auto;}
+.sidebar.collapsed{width:66px; padding:18px 10px;}
+.brand{display:flex; align-items:center; gap:10px; padding:4px 6px 18px; position:relative;}
+.brand .mark{width:32px; height:32px; border-radius:8px; flex-shrink:0; background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+  display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-weight:700; color:#fff; font-size:12px; display:none;}
+.brand-logo{height:24px; width:auto; display:block;}
+.sidebar.collapsed .brand-logo{display:none;}
+.sidebar.collapsed .brand .mark{display:flex;}
+.brand-text h1{font-size:14.5px; color:#fff; font-weight:600;}
+.brand-text p{font-size:10px; color:#7e8a9c; font-family:var(--font-mono); margin-top:1px;}
+.sidebar.collapsed .brand-text{display:none;}
+.sidebar.collapsed .brand{justify-content:center;}
+.collapse-btn{position:absolute; top:20px; right:-11px; width:22px; height:22px; border-radius:50%; background:var(--panel-2);
+  border:1px solid var(--line); display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text-dim); z-index:5;}
+.collapse-btn svg{width:12px; height:12px; transition:transform .2s;}
+.sidebar.collapsed .collapse-btn svg{transform:rotate(180deg);}
+.navgroup{margin-top:8px;}
+.navgroup .glabel{font-size:10px; text-transform:uppercase; letter-spacing:.8px; color:#5d6878; padding:13px 10px 6px; font-family:var(--font-mono);}
+.sidebar.collapsed .glabel{display:none;}
+.navitem{display:flex; align-items:center; gap:11px; padding:9px 10px; border-radius:7px; color:#aab4c4; font-size:13px;
+  cursor:pointer; margin-bottom:2px; transition:background .15s,color .15s; position:relative;}
+.navitem svg{width:16px; height:16px; flex-shrink:0; opacity:.85;}
+.navitem:hover{background:rgba(255,255,255,.05); color:#fff;}
+.navitem.active{background:rgba(255,255,255,.08); color:#fff;}
+.navitem.active::before{content:''; position:absolute; left:-14px; top:8px; bottom:8px; width:3px;
+  background:linear-gradient(var(--brand),var(--ai)); border-radius:0 3px 3px 0;}
+.navitem .badge-count{margin-left:auto; font-family:var(--font-mono); font-size:10px; background:rgba(244,63,94,.18); color:#ff8095; padding:1px 6px; border-radius:8px;}
+.navitem .badge-ai{margin-left:auto; font-family:var(--font-mono); font-size:10px; background:rgba(139,92,246,.18); color:#c4b5fd; padding:1px 6px; border-radius:8px;}
+.sidebar.collapsed .navitem span:not(.badge-count):not(.badge-ai){display:none;}
+.sidebar.collapsed .navitem .badge-count, .sidebar.collapsed .navitem .badge-ai{display:none;}
+.sidebar.collapsed .navitem{justify-content:center;}
+.sidebar.collapsed .navitem:hover::after{content:attr(data-label); position:absolute; left:58px; top:50%; transform:translateY(-50%);
+  background:#1c2330; color:#fff; padding:5px 10px; border-radius:6px; font-size:11px; white-space:nowrap; box-shadow:0 4px 14px rgba(0,0,0,.3); z-index:30;}
+.sidebar-foot{margin-top:auto; padding-top:14px; border-top:1px solid rgba(255,255,255,.06);}
+.user-row{display:flex; align-items:center; gap:9px; padding:8px 6px; border-radius:8px;}
+.avatar{width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg,#3b82f6,#8b5cf6); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; color:#fff; font-family:var(--font-mono);}
+.user-row .uname{font-size:12px; color:#dde3ea; font-weight:500;}
+.user-row .urole{font-size:10px; color:#7e8a9c;}
+.sidebar.collapsed .user-row .uname, .sidebar.collapsed .user-row .urole{display:none;}
+
+/* ===== Main ===== */
+.main{flex:1; min-width:0; display:flex; flex-direction:column; margin-left:var(--sidebar-w); transition:margin-left .2s ease;}
+body.sidebar-collapsed .main{margin-left:66px;}
+.topbar{position:sticky; top:0; z-index:50; backdrop-filter:blur(10px); background:var(--topbar-bg); border-bottom:1px solid var(--line);
+  padding:13px 26px; display:flex; align-items:center; justify-content:space-between; gap:20px;}
+.crumb{font-size:13px; color:var(--text-dim);}
+.crumb b{color:var(--text); font-weight:600;}
+.topbar-right{display:flex; align-items:center; gap:10px;}
+.hamburger{display:none;}
+.searchbox{display:flex; align-items:center; gap:7px; background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:7px 11px; font-size:12px; color:var(--muted); width:220px;}
+.searchbox svg{width:14px; height:14px; opacity:.7;}
+.searchbox input{background:none; border:none; outline:none; color:var(--text); font-size:12px; width:100%; font-family:var(--font-display);}
+.iconbtn{width:34px; height:34px; border-radius:8px; border:1px solid var(--line); background:var(--panel-3); display:flex; align-items:center; justify-content:center; cursor:pointer; position:relative; color:var(--text-dim);}
+.iconbtn:hover{background:var(--panel-2); color:var(--text);}
+.iconbtn svg{width:16px; height:16px;}
+.iconbtn .ping{position:absolute; top:6px; right:7px; width:6px; height:6px; border-radius:50%; background:var(--alert); display:none;}
+.theme-toggle{display:flex; align-items:center; background:var(--panel-3); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px;}
+.theme-toggle button{border:none; background:none; padding:5px 9px; border-radius:999px; cursor:pointer; color:var(--muted); display:flex; align-items:center; gap:5px; font-size:11px; font-family:var(--font-mono);}
+.theme-toggle button svg{width:13px; height:13px;}
+.theme-toggle button.active{background:var(--panel); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.15);}
+
+.content{padding:22px 26px 40px; flex:1;}
+.view{display:none; animation:fadein .3s ease;}
+.view.active{display:block;}
+@keyframes fadein{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+.page-head{display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px;}
+.page-head h2{font-size:21px; font-weight:600; letter-spacing:-.2px;}
+.page-head p{font-size:12.5px; color:var(--muted); margin-top:4px;}
+.live-dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--ok); margin-right:7px; box-shadow:0 0 0 0 rgba(43,182,115,.6); animation:pulse 1.8s infinite;}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(43,182,115,.55);}70%{box-shadow:0 0 0 7px rgba(43,182,115,0);}100%{box-shadow:0 0 0 0 rgba(43,182,115,0);}}
+.live-tag{font-family:var(--font-mono); font-size:11px; color:var(--muted);}
+.btn{font-size:12.5px; font-weight:500; padding:9px 15px; border-radius:8px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); cursor:pointer;}
+.btn:hover{background:var(--panel-3);}
+.btn.primary{background:linear-gradient(135deg,#3b82f6,#8b5cf6); border:none; color:#fff; font-weight:600;}
+.btn svg{width:13px; height:13px; vertical-align:-2px; margin-right:5px;}
+
+/* KPI */
+.kpis{display:grid; grid-template-columns:repeat(5,1fr); gap:13px; margin-bottom:18px;}
+.kpi{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:15px 16px; position:relative; overflow:hidden; box-shadow:var(--shadow);}
+.kpi .accent{position:absolute; left:0; top:0; bottom:0; width:3px;}
+.kpi .label{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; font-family:var(--font-mono);}
+.kpi .value{font-family:var(--font-mono); font-size:24px; font-weight:600; margin-top:7px;}
+.kpi .delta{font-size:11px; margin-top:5px; font-family:var(--font-mono);}
+.kpi .delta.up{color:var(--ok);} .kpi .delta.down{color:var(--alert);}
+
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:17px; box-shadow:var(--shadow); position:relative; overflow:hidden; min-width:0;}
+.panel h3{font-size:12.5px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin-bottom:14px; display:flex; align-items:center; justify-content:space-between;}
+.panel h3 span.tag{font-family:var(--font-mono); font-size:10px; color:var(--text); background:var(--panel-3); padding:2px 7px; border-radius:5px; border:1px solid var(--line);}
+.grid2{display:grid; grid-template-columns:1.5fr 1fr; gap:14px;}
+.grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px;}
+canvas{max-height:230px; width:100% !important;}
+
+.feed{display:flex; flex-direction:column; max-height:330px; overflow-y:auto;}
+.ev{display:grid; grid-template-columns:58px 9px 1fr; gap:10px; align-items:start; padding:9px 2px; border-bottom:1px solid var(--line); font-size:12px; animation:slidein .35s ease;}
+@keyframes slidein{from{opacity:0; transform:translateY(-6px);} to{opacity:1; transform:translateY(0);}}
+.ev .t{font-family:var(--font-mono); color:var(--muted); font-size:10.5px; padding-top:2px;}
+.ev .b{width:7px; height:7px; border-radius:50%; margin-top:5px;}
+.ev .msg b{font-weight:600;}
+.ev .msg .meta{color:var(--muted); font-size:10.5px; display:block; margin-top:2px; font-family:var(--font-mono);}
+
+table{width:100%; border-collapse:collapse; font-size:12px;}
+th{text-align:left; font-family:var(--font-mono); font-size:10px; color:var(--muted); text-transform:uppercase; padding:8px; border-bottom:1px solid var(--line); letter-spacing:.5px;}
+td{padding:9px 8px; border-bottom:1px solid var(--line); font-family:var(--font-mono); font-size:11.5px;}
+tr:hover td{background:var(--panel-2); cursor:pointer;}
+.badge{padding:2px 7px; border-radius:5px; font-size:10px; font-family:var(--font-mono);}
+.badge.ok{background:rgba(43,182,115,.13); color:var(--ok);}
+.badge.warn{background:rgba(214,165,42,.15); color:var(--warn);}
+.badge.alert{background:rgba(230,67,95,.13); color:var(--alert);}
+.badge.idle{background:rgba(107,118,134,.18); color:var(--muted);}
+.flow{font-weight:600;}
+
+.statrow{display:grid; grid-template-columns:repeat(4,1fr); gap:13px; margin-bottom:16px;}
+.stat{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow);}
+.stat .label{font-size:10.5px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.6px;}
+.stat .value{font-family:var(--font-mono); font-size:21px; font-weight:600; margin-top:6px;}
+
+.zonebar-row{display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+.zonebar-row .zname{width:100px; font-size:11.5px; color:var(--text-dim); flex-shrink:0;}
+.zonebar-track{flex:1; height:8px; background:var(--panel-3); border-radius:6px; overflow:hidden;}
+.zonebar-fill{height:100%; border-radius:6px; background:var(--brand);}
+.zonebar-val{width:60px; text-align:right; font-family:var(--font-mono); font-size:11px; color:var(--muted);}
+
+/* OEE dial */
+.oee-dial-wrap{display:flex; align-items:center; justify-content:center; padding:8px 0 14px;}
+.oee-dial-ring{position:relative; width:168px; height:168px;}
+.oee-dial-center{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+.oee-dial-center b{font-family:var(--font-mono); font-size:30px; font-weight:600;}
+.oee-dial-center span{font-size:10px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase; margin-top:3px;}
+.oee-dial-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:9px;}
+.oee-dial-stats .ods{background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:9px 10px; text-align:center;}
+.oee-dial-stats .ods .l{font-size:9.5px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase;}
+.oee-dial-stats .ods .v{font-family:var(--font-mono); font-size:16px; font-weight:600; margin-top:4px;}
+
+/* OEE ring + bars */
+.oee-big{display:flex; align-items:center; gap:18px;}
+.oee-ring{position:relative; width:96px; height:96px; flex-shrink:0;}
+.oee-ring svg{transform:rotate(-90deg);}
+.oee-ring .oee-num{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column;}
+.oee-ring .oee-num b{font-family:var(--font-mono); font-size:20px;}
+.oee-ring .oee-num span{font-size:9px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase;}
+.oee-breakdown{flex:1;}
+.oee-comp-row{display:flex; align-items:center; gap:8px; margin-bottom:8px;}
+.oee-comp-row .ocl{width:90px; font-size:11px; color:var(--text-dim); font-family:var(--font-mono);}
+.oee-comp-track{flex:1; height:7px; background:var(--panel-3); border-radius:5px; overflow:hidden;}
+.oee-comp-fill{height:100%; border-radius:5px;}
+.oee-comp-val{width:42px; text-align:right; font-family:var(--font-mono); font-size:11px;}
+
+/* Map */
+#prodMap{width:100%; height:560px; border-radius:var(--radius); border:1px solid var(--line); background:var(--panel-2);}
+.leaflet-popup-content-wrapper{background:var(--panel); color:var(--text); border-radius:8px;}
+.leaflet-popup-tip{background:var(--panel);}
+.popup-title{font-weight:600; font-size:13px; margin-bottom:4px;}
+.popup-row{display:flex; justify-content:space-between; font-size:11px; font-family:var(--font-mono); color:var(--muted); margin-top:2px; gap:14px;}
+.popup-line-item{display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-top:1px solid var(--line); font-size:11px; cursor:pointer;}
+.popup-line-item:hover{color:var(--brand);}
+.map-legend{display:flex; gap:16px; margin-top:12px; font-size:10.5px; color:var(--muted); font-family:var(--font-mono); flex-wrap:wrap;}
+.map-legend i{width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px;}
+.meter-hover-tip{background:var(--panel) !important; color:var(--text) !important; border:1px solid var(--line) !important;
+  border-radius:8px !important; padding:8px 11px !important; font-family:var(--font-display); box-shadow:var(--shadow); opacity:1 !important;}
+.meter-hover-tip::before{display:none !important;}
+.meter-hover-tip .ht-title{font-weight:600; font-size:12.5px; margin-bottom:3px;}
+.meter-hover-tip .ht-row{display:flex; justify-content:space-between; gap:14px; font-family:var(--font-mono); font-size:10.5px; color:var(--muted); margin-top:2px;}
+
+/* Lines list/grid */
+.toolbar{display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap;}
+.toolbar .seg{display:flex; background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:3px;}
+.toolbar .seg button{border:none; background:none; padding:7px 13px; border-radius:6px; cursor:pointer; color:var(--muted); font-size:12px; font-family:var(--font-display);}
+.toolbar .seg button.active{background:var(--panel); color:var(--text);}
+.toolbar select, .toolbar input{padding:8px 11px; border-radius:8px; background:var(--panel-3); border:1px solid var(--line); color:var(--text); font-size:12px; font-family:var(--font-display); outline:none;}
+.city-section{margin-bottom:22px;}
+.city-section-head{display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+.city-section-head h4{font-size:13.5px; font-weight:600;}
+.city-section-head .count{font-family:var(--font-mono); font-size:10.5px; color:var(--muted); background:var(--panel-3); padding:2px 8px; border-radius:6px; border:1px solid var(--line);}
+.meter-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:10px;}
+.meter-card{background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:13px; cursor:pointer; transition:border-color .15s;}
+.meter-card:hover{border-color:var(--brand);}
+.meter-card .mc-top{display:flex; justify-content:space-between; align-items:flex-start;}
+.meter-card .mc-id{font-family:var(--font-mono); font-size:12.5px; font-weight:600;}
+.meter-card .mc-flow{font-family:var(--font-mono); font-size:24px; font-weight:600; margin-top:8px;}
+.meter-card .mc-flow span{font-size:10.5px; color:var(--muted); font-weight:400;}
+.meter-card .mc-meta{font-size:10.5px; color:var(--muted); margin-top:6px; font-family:var(--font-mono);}
+.oee-pill{font-family:var(--font-mono); font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px;}
+
+/* Drawer */
+.drawer-overlay{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9000; display:none;}
+.drawer-overlay.open{display:block;}
+.drawer{position:fixed; top:0; right:0; height:100%; width:440px; background:var(--panel); border-left:1px solid var(--line);
+  box-shadow:-12px 0 30px rgba(0,0,0,.3); z-index:9001; transform:translateX(100%); transition:transform .25s ease; padding:22px; overflow-y:auto;}
+.drawer.open{transform:translateX(0);}
+.drawer-head{display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px;}
+.drawer-head .did{font-size:18px; font-weight:600;}
+.drawer-head .dsub{font-size:11.5px; color:var(--muted); margin-top:3px;}
+.drawer-close{cursor:pointer; color:var(--muted); font-size:14px; padding:5px 8px; border-radius:6px;}
+.drawer-close:hover{background:var(--panel-3); color:var(--text);}
+.d-stats{display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:16px 0;}
+.d-stats .ds{background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:10px 11px;}
+.d-stats .ds .l{font-size:9.5px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase;}
+.d-stats .ds .v{font-family:var(--font-mono); font-size:15px; font-weight:600; margin-top:3px;}
+.d-section-title{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; font-family:var(--font-mono); margin:16px 0 8px;}
+
+/* Alarms */
+.sev-filter{display:flex; gap:8px; margin-bottom:16px;}
+.sev-chip{font-family:var(--font-mono); font-size:11.5px; padding:7px 13px; border-radius:7px; background:var(--panel); border:1px solid var(--line); color:var(--muted); cursor:pointer;}
+.sev-chip.active{color:var(--text); background:var(--panel-2); box-shadow:var(--shadow);}
+.ack-btn{font-size:10.5px; padding:4px 9px; border-radius:6px; border:1px solid var(--line); background:var(--panel-3); color:var(--text); cursor:pointer;}
+.ack-btn:hover{background:var(--panel-2);}
+.ack-btn.done{opacity:.4; pointer-events:none;}
+
+/* Reports */
+.report-cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px;}
+.report-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow);}
+.report-card .ricon{width:38px; height:38px; border-radius:9px; background:rgba(59,130,246,.13); color:var(--brand); display:flex; align-items:center; justify-content:center; margin-bottom:12px;}
+.report-card .ricon svg{width:19px; height:19px;}
+.report-card h4{font-size:14px; font-weight:600; margin-bottom:5px;}
+.report-card p{font-size:11.5px; color:var(--muted); margin-bottom:14px; line-height:1.5;}
+
+/* AI Insights */
+.ai-summary{display:grid; grid-template-columns:repeat(4,1fr); gap:13px; margin-bottom:18px;}
+.ai-stat{background:linear-gradient(145deg, rgba(139,92,246,.08), var(--panel)); border:1px solid var(--line); border-radius:var(--radius); padding:15px 16px; box-shadow:var(--shadow); position:relative; overflow:hidden;}
+.ai-stat .accent{position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--ai);}
+.ai-stat .label{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; font-family:var(--font-mono);}
+.ai-stat .value{font-family:var(--font-mono); font-size:22px; font-weight:600; margin-top:7px; color:var(--ai);}
+.insight-filter{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;}
+.insight-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(340px,1fr)); gap:14px;}
+.insight-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow); position:relative;}
+.insight-card::before{content:''; position:absolute; left:0; top:0; bottom:0; width:3px; border-radius:var(--radius) 0 0 var(--radius);}
+.insight-card.anomaly::before{background:var(--alert);}
+.insight-card.prediction::before{background:var(--ai);}
+.insight-card.recommendation::before{background:var(--ok);}
+.insight-card.trend::before{background:var(--brand);}
+.insight-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:8px;}
+.insight-type{display:flex; align-items:center; gap:7px; font-size:10.5px; font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.5px;}
+.insight-type .itc{width:22px; height:22px; border-radius:6px; display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+.insight-type .itc svg{width:12px; height:12px;}
+.insight-card.anomaly .itc{background:rgba(230,67,95,.15); color:var(--alert);}
+.insight-card.prediction .itc{background:rgba(139,92,246,.15); color:var(--ai);}
+.insight-card.recommendation .itc{background:rgba(43,182,115,.15); color:var(--ok);}
+.insight-card.trend .itc{background:rgba(59,130,246,.15); color:var(--brand);}
+.insight-time{font-size:10px; color:var(--muted); font-family:var(--font-mono);}
+.insight-title{font-size:13.5px; font-weight:600; margin-bottom:6px; line-height:1.4;}
+.insight-desc{font-size:12px; color:var(--text-dim); line-height:1.55; margin-bottom:12px;}
+.insight-foot{display:flex; align-items:center; justify-content:space-between; gap:10px;}
+.confidence-wrap{display:flex; align-items:center; gap:7px; flex:1;}
+.confidence-label{font-size:9.5px; color:var(--muted); font-family:var(--font-mono); white-space:nowrap;}
+.confidence-track{flex:1; height:5px; background:var(--panel-3); border-radius:4px; overflow:hidden;}
+.confidence-fill{height:100%; border-radius:4px; background:var(--ai);}
+.insight-line-tag{font-family:var(--font-mono); font-size:10.5px; color:var(--brand); background:rgba(59,130,246,.1); padding:3px 8px; border-radius:6px; cursor:pointer; white-space:nowrap;}
+
+.settings-card{display:flex; align-items:center; justify-content:space-between; padding:14px 4px; border-bottom:1px solid var(--line);}
+.settings-card:last-child{border-bottom:none;}
+.settings-card .t{font-size:13px; font-weight:500;}
+.settings-card .d{font-size:11.5px; color:var(--muted); margin-top:2px;}
+.switch{width:38px; height:21px; border-radius:999px; background:var(--panel-3); border:1px solid var(--line); position:relative; cursor:pointer;}
+.switch::after{content:''; position:absolute; width:15px; height:15px; border-radius:50%; background:var(--muted); top:2px; left:2px; transition:all .15s;}
+.switch.on{background:rgba(43,182,115,.25); border-color:var(--ok);}
+.switch.on::after{left:19px; background:var(--ok);}
+
+/* Notification Panel */
+.notif-panel{position:fixed; top:58px; right:14px; width:360px; max-height:520px; background:var(--panel); border:1px solid var(--line);
+  border-radius:12px; box-shadow:0 16px 48px rgba(0,0,0,.4); z-index:9999; display:none; flex-direction:column; overflow:hidden; animation:notif-in .18s ease;}
+@keyframes notif-in{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:translateY(0);}}
+.notif-panel.open{display:flex;}
+.notif-head{display:flex; align-items:center; justify-content:space-between; padding:14px 16px 12px; border-bottom:1px solid var(--line); flex-shrink:0;}
+.notif-head h4{font-size:13.5px; font-weight:600;}
+.notif-head-right{display:flex; align-items:center; gap:10px;}
+.notif-clear{font-size:11px; color:var(--muted); cursor:pointer; font-family:var(--font-mono); padding:3px 8px; border-radius:5px;}
+.notif-clear:hover{background:var(--panel-3); color:var(--text);}
+.notif-close{color:var(--muted); cursor:pointer; font-size:14px; padding:2px 6px; border-radius:5px;}
+.notif-close:hover{background:var(--panel-3); color:var(--text);}
+.notif-badge{font-size:10px; font-family:var(--font-mono); background:var(--alert); color:#fff; padding:1px 6px; border-radius:10px;}
+.notif-tabs{display:flex; gap:0; padding:8px 12px 0; flex-shrink:0;}
+.notif-tab{font-size:11.5px; font-family:var(--font-mono); padding:6px 13px; border-radius:6px 6px 0 0; cursor:pointer; color:var(--muted); border-bottom:2px solid transparent;}
+.notif-tab.active{color:var(--text); border-bottom-color:var(--brand);}
+.notif-list{overflow-y:auto; flex:1; padding:4px 0;}
+.notif-item{display:flex; align-items:flex-start; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); cursor:pointer; transition:background .1s;}
+.notif-item:hover{background:var(--panel-3);}
+.notif-item:last-child{border-bottom:none;}
+.notif-dot{width:8px; height:8px; border-radius:50%; flex-shrink:0; margin-top:4px;}
+.notif-body{flex:1; min-width:0;}
+.notif-body b{font-size:12.5px; display:block;}
+.notif-body .nm{font-size:11px; color:var(--muted); font-family:var(--font-mono); margin-top:2px;}
+.notif-body .nt{font-size:10.5px; color:var(--muted); font-family:var(--font-mono); margin-top:3px;}
+.notif-empty{padding:32px 16px; text-align:center; color:var(--muted); font-size:12px;}
+.notif-overlay{position:fixed; inset:0; z-index:9998; display:none;}
+.notif-overlay.open{display:block;}
+
+@media (max-width:1100px){
+  .kpis{grid-template-columns:repeat(2,1fr);}
+  .grid2,.grid3,.statrow,.ai-summary{grid-template-columns:1fr;}
+  .hamburger{display:flex;}
+  .sidebar{transform:translateX(-100%); transition:transform .25s ease; box-shadow:none;}
+  .sidebar.mobile-open{transform:translateX(0); box-shadow:18px 0 40px rgba(0,0,0,.35);}
+  .sidebar.collapsed{width:var(--sidebar-w); padding:18px 14px;}
+  .sidebar.collapsed .brand-logo{display:block;}
+  .sidebar.collapsed .brand .mark{display:none;}
+  .sidebar.collapsed .navitem span:not(.badge-count):not(.badge-ai){display:inline;}
+  .sidebar.collapsed .navitem{justify-content:flex-start;}
+  .sidebar.collapsed .glabel{display:block;}
+  .collapse-btn{display:none;}
+  .main{margin-left:0 !important;}
+  .searchbox{display:none;}
+  .drawer{width:88%;}
+  #prodMap{height:440px;}
+}
+@media (max-width:760px){
+  .content{padding:16px 14px 32px;}
+  .topbar{padding:11px 14px;}
+  .page-head h2{font-size:18px;}
+  .kpis{grid-template-columns:repeat(2,1fr); gap:9px;}
+  .kpi{padding:12px 13px;}
+  .kpi .value{font-size:19px;}
+  .theme-toggle .tt-label{display:none;}
+  .theme-toggle button{padding:7px 9px;}
+  .panel{padding:13px;}
+  .statrow{grid-template-columns:repeat(2,1fr);}
+  table{display:block; overflow-x:auto; white-space:nowrap; -webkit-overflow-scrolling:touch;}
+  thead, tbody, tr{display:table; width:100%; table-layout:auto;}
+  #prodMap{height:360px;}
+  .toolbar{gap:8px;}
+  .toolbar select, .toolbar input{flex:1; min-width:120px;}
+  .meter-cards{grid-template-columns:repeat(auto-fill, minmax(150px,1fr));}
+  .report-cards,.insight-cards{grid-template-columns:1fr;}
+  .drawer{width:100%; padding:18px;}
+  .crumb b{display:none;}
+}
+@media (max-width:480px){
+  .kpis{grid-template-columns:1fr 1fr;}
+  .kpi .value{font-size:17px;}
+  .page-head{flex-direction:column; align-items:flex-start;}
+  .iconbtn{width:32px; height:32px;}
+  .brand-logo{height:20px;}
+  .d-stats{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+
+<!-- Notification Panel -->
+<div class="notif-overlay" id="notifOverlay"></div>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-head">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <h4>Notifications</h4>
+      <span class="notif-badge" id="notifBadge">0</span>
+    </div>
+    <div class="notif-head-right">
+      <span class="notif-clear" id="notifClear">Mark all read</span>
+      <span class="notif-close" id="notifClose">✕</span>
+    </div>
+  </div>
+  <div class="notif-tabs" id="notifTabs">
+    <div class="notif-tab active" data-filter="all">All</div>
+    <div class="notif-tab" data-filter="alert">Critical</div>
+    <div class="notif-tab" data-filter="warn">Warnings</div>
+    <div class="notif-tab" data-filter="ok">Resolved</div>
+  </div>
+  <div class="notif-list" id="notifList"></div>
+</div>
+
+<div class="sidebar" id="sidebar">
+  <div class="collapse-btn" id="collapseBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg></div>
+  <div class="brand">
+    <div class="mark">AX</div>
+    <div class="brand-text"><h1>Altrex MES</h1><p>Production &amp; OEE Console</p></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">Monitor</div>
+    <div class="navitem active" data-view="overview" data-label="Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Overview</span></div>
+    <div class="navitem" data-view="map" data-label="Plant Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4 3 6.5v14L9 18l6 2.5 6-2.5v-14L15 6.5 9 4Z"/><path d="M9 4v14M15 6.5v14"/></svg><span>Plant Map</span></div>
+    <div class="navitem" data-view="lines" data-label="Production Lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 4v17"/></svg><span>Production Lines</span></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">Intelligence</div>
+    <div class="navitem" data-view="insights" data-label="AI Insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a5 5 0 0 0-5 5c0 2 1 3 1 4.5V14h8v-2.5c0-1.5 1-2.5 1-4.5a5 5 0 0 0-5-5Z"/><path d="M9 17h6M10 20h4"/></svg><span>AI Insights</span><span class="badge-ai" id="navInsightCount">0</span></div>
+    <div class="navitem" data-view="alarms" data-label="Alarms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.3 3.9 2.6 17.5a1.5 1.5 0 0 0 1.3 2.2h16.2a1.5 1.5 0 0 0 1.3-2.2L13.7 3.9a1.5 1.5 0 0 0-2.6 0Z"/><path d="M12 9.5v4M12 16.5h.01"/></svg><span>Alarms</span><span class="badge-count" id="navAlarmCount">0</span></div>
+    <div class="navitem" data-view="reports" data-label="Reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3h8l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>Reports</span></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">System</div>
+    <div class="navitem" data-view="settings" data-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.97 7.97 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a8 8 0 0 0-1.7-1L15 3h-4l-.3 2.6a8 8 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a8 8 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.3-2.6c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.4Z"/></svg><span>Settings</span></div>
+  </div>
+
+  <div class="sidebar-foot">
+    <div class="user-row"><div class="avatar">G</div><div><div class="uname">Guest User</div><div class="urole">Demo session</div></div></div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+      <div class="iconbtn hamburger" id="hamburgerBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div>
+      <div class="crumb">Altrex MES / <b id="crumbView">Overview</b></div>
+    </div>
+    <div class="topbar-right">
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="globalSearch" placeholder="Search line, plant, product...">
+      </div>
+      <div class="theme-toggle" id="themeToggle">
+        <button class="active" data-theme="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="tt-label">Dark</span></button>
+        <button data-theme="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg><span class="tt-label">Light</span></button>
+      </div>
+      <div class="iconbtn" id="bellBtn" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="ping" id="bellPing"></span></div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- OVERVIEW -->
+    <div class="view active" id="view-overview">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Production Overview</h2><p>Plant-wide OEE, output, and downtime — real-time shop-floor telemetry (simulated demo feed)</p></div>
+        <div class="live-tag" id="clock1">--:--:--</div>
+      </div>
+      <div class="kpis" id="kpiRow"></div>
+
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="panel">
+          <h3>OEE Trend — today <span class="tag">live avg</span></h3>
+          <div class="oee-dial-wrap">
+            <div class="oee-dial-ring">
+              <svg width="168" height="168" viewBox="0 0 168 168">
+                <circle cx="84" cy="84" r="72" fill="none" stroke-width="14" style="stroke:var(--panel-3)"/>
+                <circle id="dialRingFill" cx="84" cy="84" r="72" fill="none" stroke-width="14" stroke-linecap="round" style="stroke:var(--ok); transition:stroke-dashoffset .6s ease, stroke .6s ease;" stroke-dasharray="452.4" stroke-dashoffset="452.4" transform="rotate(-90 84 84)"/>
+              </svg>
+              <div class="oee-dial-center"><b id="dialRingVal">--%</b><span>Live Avg OEE</span></div>
+            </div>
+          </div>
+          <div class="oee-dial-stats">
+            <div class="ods"><div class="l">Today's High</div><div class="v" id="oeeDialMax" style="color:var(--ok)">--%</div></div>
+            <div class="ods"><div class="l">Today's Low</div><div class="v" id="oeeDialMin" style="color:var(--alert)">--%</div></div>
+            <div class="ods"><div class="l">Target</div><div class="v" style="color:var(--brand)">85.0%</div></div>
+          </div>
+        </div>
+        <div class="panel"><h3>Downtime by Reason <span class="tag">hrs</span></h3><canvas id="chartDowntime" style="max-height:210px;"></canvas></div>
+      </div>
+
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="panel">
+          <h3>Top 5 Lines by OEE <span class="tag" style="color:var(--ok)">best</span></h3>
+          <table><thead><tr><th>#</th><th>Line</th><th>Plant</th><th>Product</th><th>OEE</th><th>Status</th></tr></thead><tbody id="top5Table"></tbody></table>
+        </div>
+        <div class="panel">
+          <h3>Bottom 5 Lines <span class="tag" style="color:var(--alert)">needs attention</span></h3>
+          <table><thead><tr><th>#</th><th>Line</th><th>Plant</th><th>Product</th><th>OEE</th><th>Status</th></tr></thead><tbody id="least5Table"></tbody></table>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel"><h3>Production by Plant <span class="tag">units today</span></h3><div id="cityBars"></div></div>
+        <div class="panel"><h3>Live event feed <span class="tag">streaming</span></h3><div class="feed" id="feedOverview"></div></div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="view" id="view-map">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Plant Map — India</h2><p>Leaflet map — hover a plant for a quick read, click to see its lines</p></div>
+        <div class="live-tag" id="clock2">--:--:--</div>
+      </div>
+      <div class="panel">
+        <h3>Manufacturing plants <span class="tag" id="mapMeterCount">0 lines</span></h3>
+        <div id="prodMap"></div>
+        <div class="map-legend">
+          <span><i style="background:var(--ok)"></i>Running smoothly</span>
+          <span><i style="background:var(--warn)"></i>Line needs attention</span>
+          <span><i style="background:var(--alert)"></i>Line down / critical</span>
+          <span style="color:var(--muted)">Cluster size = number of lines · click a plant to see line list</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRODUCTION LINES -->
+    <div class="view" id="view-lines">
+      <div class="page-head">
+        <div><h2>Production Lines</h2><p>All monitored lines — OEE, output, and shift status by plant</p></div>
+        <div class="live-tag" id="invCountTag">0 lines</div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="viewModeSeg">
+          <button class="active" data-mode="grid">Grid</button>
+          <button data-mode="list">List</button>
+        </div>
+        <select id="cityFilter"><option value="all">All plants</option></select>
+        <select id="statusFilter">
+          <option value="all">All statuses</option>
+          <option value="ok">Running</option>
+          <option value="warn">Attention</option>
+          <option value="alert">Down</option>
+          <option value="idle">Idle</option>
+        </select>
+        <select id="typeFilter">
+          <option value="all">All products</option>
+        </select>
+        <input type="text" id="meterSearch" placeholder="Search line or product…">
+      </div>
+      <div id="meterListWrap"></div>
+    </div>
+
+    <!-- AI INSIGHTS -->
+    <div class="view" id="view-insights">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>AI Insights</h2><p>Machine-generated anomaly detection, predictions, and recommendations from live production data</p></div>
+        <div class="live-tag" id="clock3">--:--:--</div>
+      </div>
+      <div class="ai-summary" id="aiSummary"></div>
+      <div class="toolbar" style="justify-content:space-between;">
+        <div class="insight-filter" id="insightFilter" style="margin-bottom:0;">
+          <div class="sev-chip active" data-type="all">All Insights</div>
+          <div class="sev-chip" data-type="anomaly">Anomalies</div>
+          <div class="sev-chip" data-type="prediction">Predictions</div>
+          <div class="sev-chip" data-type="recommendation">Recommendations</div>
+          <div class="sev-chip" data-type="trend">Trends</div>
+        </div>
+        <div class="seg" id="insightViewSeg">
+          <button class="active" data-mode="grid">Grid</button>
+          <button data-mode="list">List</button>
+        </div>
+      </div>
+      <div class="insight-cards" id="insightCards"></div>
+      <div class="panel" id="insightListWrap" style="display:none;">
+        <table><thead><tr><th>Type</th><th>Insight</th><th>Line</th><th>Confidence</th><th>Time</th></tr></thead><tbody id="insightTable"></tbody></table>
+      </div>
+    </div>
+
+    <!-- ALARMS -->
+    <div class="view" id="view-alarms">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Alarms</h2><p>Active and historical fault, safety, and quality events across the shop floor</p></div>
+        <button class="btn" id="exportAlarmsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Export CSV</button>
+      </div>
+      <div class="kpis" style="grid-template-columns:repeat(4,1fr);" id="alarmKpis"></div>
+      <div class="sev-filter" id="sevFilter">
+        <div class="sev-chip active" data-sev="all">All</div>
+        <div class="sev-chip" data-sev="alert">Critical</div>
+        <div class="sev-chip" data-sev="warn">Warning</div>
+        <div class="sev-chip" data-sev="ok">Resolved</div>
+      </div>
+      <div class="panel">
+        <h3>Alarm log <span class="tag" id="alarmCountTag">0 events</span></h3>
+        <table><thead><tr><th>Time</th><th>Severity</th><th>Line</th><th>Plant</th><th>Description</th><th></th></tr></thead><tbody id="alarmTable"></tbody></table>
+      </div>
+    </div>
+
+    <!-- REPORTS -->
+    <div class="view" id="view-reports">
+      <div class="page-head"><div><h2>Reports</h2><p>Generate demo PDF reports from the current live production snapshot</p></div></div>
+      <div class="report-cards">
+        <div class="report-card">
+          <div class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9M11 19V4M18 19v-7"/></svg></div>
+          <h4>Shift Production Summary</h4>
+          <p>Plant-wise output, OEE, and downtime hours for the current shift snapshot.</p>
+          <button class="btn primary" onclick="generateReport('consumption')">Download PDF</button>
+        </div>
+        <div class="report-card">
+          <div class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.3 3.9 2.6 17.5a1.5 1.5 0 0 0 1.3 2.2h16.2a1.5 1.5 0 0 0 1.3-2.2L13.7 3.9a1.5 1.5 0 0 0-2.6 0Z"/><path d="M12 9.5v4M12 16.5h.01"/></svg></div>
+          <h4>Downtime Analysis Report</h4>
+          <p>Pareto of downtime reasons, top contributing lines, and recent fault events.</p>
+          <button class="btn primary" onclick="generateReport('alarms')">Download PDF</button>
+        </div>
+        <div class="report-card">
+          <div class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 4v17"/></svg></div>
+          <h4>OEE Line Registry</h4>
+          <p>Full registry export — Availability, Performance, Quality, and OEE for every line.</p>
+          <button class="btn primary" onclick="generateReport('audit')">Download PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="view" id="view-settings">
+      <div class="page-head"><div><h2>Settings</h2><p>Console preferences — demo placeholders, not persisted</p></div></div>
+      <div class="panel" style="max-width:640px;">
+        <h3>Appearance</h3>
+        <div class="settings-card"><div><div class="t">Dark mode</div><div class="d">Use the theme toggle in the top bar</div></div><div class="switch on" id="settingsThemeSwitch"></div></div>
+        <h3 style="margin-top:18px;">Alerting</h3>
+        <div class="settings-card"><div><div class="t">Critical alarm push notifications</div><div class="d">Notify operators on line stoppage / safety events</div></div><div class="switch on"></div></div>
+        <div class="settings-card"><div><div class="t">Auto-acknowledge minor warnings</div><div class="d">Suppress repeat low-severity alerts</div></div><div class="switch"></div></div>
+        <h3 style="margin-top:18px;">AI Insights</h3>
+        <div class="settings-card"><div><div class="t">Generate predictive insights</div><div class="d">Let the model surface anomalies and recommendations automatically</div></div><div class="switch on"></div></div>
+        <div class="settings-card"><div><div class="t">Insight confidence threshold</div><div class="d">Only surface insights above 70% confidence</div></div><div class="switch on"></div></div>
+        <h3 style="margin-top:18px;">Data</h3>
+        <div class="settings-card"><div><div class="t">Polling interval</div><div class="d">Simulated tick rate</div></div><span style="font-family:var(--font-mono); font-size:11.5px; color:var(--muted);">1.8s</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Line Detail Drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="meterDrawer">
+  <div class="drawer-head">
+    <div><div class="did" id="dDrawerId">—</div><div class="dsub" id="dDrawerSub">—</div></div>
+    <div class="drawer-close" id="drawerCloseBtn">✕</div>
+  </div>
+
+  <div class="oee-big">
+    <div class="oee-ring">
+      <svg width="96" height="96" viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r="42" fill="none" stroke-width="8" style="stroke:var(--panel-3)"/>
+        <circle id="oeeRingFill" cx="48" cy="48" r="42" fill="none" stroke-width="8" stroke-linecap="round" style="stroke:var(--ok)" stroke-dasharray="264" stroke-dashoffset="264"/>
+      </svg>
+      <div class="oee-num"><b id="oeeRingVal">--%</b><span>OEE</span></div>
+    </div>
+    <div class="oee-breakdown">
+      <div class="oee-comp-row"><div class="ocl">Availability</div><div class="oee-comp-track"><div class="oee-comp-fill" id="oeeAvailFill" style="background:var(--brand)"></div></div><div class="oee-comp-val" id="oeeAvailVal">--%</div></div>
+      <div class="oee-comp-row"><div class="ocl">Performance</div><div class="oee-comp-track"><div class="oee-comp-fill" id="oeePerfFill" style="background:var(--ai)"></div></div><div class="oee-comp-val" id="oeePerfVal">--%</div></div>
+      <div class="oee-comp-row"><div class="ocl">Quality</div><div class="oee-comp-track"><div class="oee-comp-fill" id="oeeQualFill" style="background:var(--ok)"></div></div><div class="oee-comp-val" id="oeeQualVal">--%</div></div>
+    </div>
+  </div>
+
+  <div class="d-stats" id="dDrawerStats"></div>
+
+  <div class="d-section-title">Hourly Output vs Target</div>
+  <canvas id="dDrawerChart" style="max-height:180px;"></canvas>
+
+  <div class="d-section-title">Recent line events</div>
+  <div class="feed" id="dDrawerFeed" style="max-height:200px;"></div>
+
+  <div class="d-section-title">Plant location</div>
+  <div id="dDrawerMap" style="height:160px; border-radius:8px; border:1px solid var(--line);"></div>
+</div>
+
+<script>
+/* =================================================================
+   ALTREX MES — PRODUCTION & OEE DEMO CONSOLE
+   All data is simulated client-side. No backend, no persistence.
+   ================================================================= */
+
+const PLANTS = [
+  {name:"Pune",     lat:18.5204, lng:73.8567},
+  {name:"Chennai",  lat:13.0827, lng:80.2707},
+  {name:"Manesar",  lat:28.3543, lng:76.9350},
+  {name:"Pantnagar",lat:29.0222, lng:79.4833},
+  {name:"Hosur",    lat:12.7409, lng:77.8253},
+  {name:"Ahmedabad",lat:23.0225, lng:72.5714},
+];
+const CITIES = PLANTS; // alias used by shared helper names
+
+function rand(min,max){return Math.random()*(max-min)+min;}
+function randChoice(arr){return arr[Math.floor(Math.random()*arr.length)];}
+function cssVar(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function minutesAgo(date){
+  const mins = Math.max(0, Math.round((Date.now()-date.getTime())/60000));
+  if(mins < 1) return 'just now';
+  if(mins < 60) return mins+'m ago';
+  return Math.round(mins/60)+'h ago';
+}
+
+/* ---------- PRODUCTS & LINES ---------- */
+const PRODUCTS = [
+  "Engine Block A2","Alloy Wheel Rim 16in","PCB Module X1","Compact Motor Housing",
+  "Battery Pack Enclosure","Plastic Bumper Assembly","Gear Box Casing","LED Driver Unit"
+];
+const DOWNTIME_REASONS = ["Breakdown","Changeover","Material Shortage","Planned Maintenance","Quality Hold","Power Outage"];
+const SHIFTS = ["Shift A (06:00–14:00)","Shift B (14:00–22:00)","Shift C (22:00–06:00)"];
+const OPERATORS = ["R. Kulkarni","A. Menon","S. Reddy","P. Sharma","K. Iyer","N. Verma","V. Nair","D. Joshi"];
+
+const LINES_PER_PLANT = 4;
+let meters = []; // "lines" — kept as `meters` to reuse shared helper names
+let idc = 100;
+PLANTS.forEach(plant=>{
+  for(let i=0;i<LINES_PER_PLANT;i++){
+    const product = PRODUCTS[Math.floor(Math.random()*PRODUCTS.length)];
+    const targetRate = rand(40,140);      // units/hr target
+    const avail = rand(72,98);
+    const perf  = rand(70,99);
+    const qual  = rand(90,99.8);
+    const oee   = (avail*perf*qual)/10000;
+    const targetToday = Math.round(targetRate*8); // 8hr shift
+    const producedToday = Math.round(targetToday * (oee/100) * rand(0.9,1.05));
+    meters.push({
+      id: `LN-${idc++}`,
+      city: plant.name,           // plant
+      lat: plant.lat + rand(-0.05,0.05),
+      lng: plant.lng + rand(-0.05,0.05),
+      name: `Line ${i+1}`,
+      product,
+      type: product,               // used by shared filter helpers
+      status: 'ok',                // ok=running, warn=attention, alert=down, idle
+      targetRate, actualRate: targetRate * (perf/100),
+      availability: avail, performance: perf, quality: qual, oee,
+      targetToday, producedToday,
+      rejects: Math.round(producedToday * (1-qual/100)),
+      uptimeHrs: rand(5.5,8), downtimeHrs: rand(0,2.5),
+      downtimeReason: null,
+      cycleTimeSec: rand(18,60),
+      targetCycleTimeSec: rand(16,55),
+      shift: randChoice(SHIFTS),
+      operator: randChoice(OPERATORS),
+      lastMaintenance: new Date(Date.now() - rand(2,25)*86400000),
+      freshness: Math.random() < 0.6 ? 'hourly' : 'daily',
+      lastSync: new Date(Date.now() - rand(2,55)*60000),
+      // flow == OEE for shared helper compatibility (aggregateFlow etc.)
+      get flow(){ return this.oee; },
+    });
+  }
+});
+// flow is derived from oee via getter above; aggregateFlow sums "flow"
+function aggregateFlow(list){ return (list||meters).reduce((s,m)=>s+m.oee,0); }
+function aggregateProduced(list){ return (list||meters).reduce((s,m)=>s+m.producedToday,0); }
+function aggregateDowntime(list){ return (list||meters).reduce((s,m)=>s+m.downtimeHrs,0); }
+function byCity(city){ return meters.filter(m=>m.city===city); }
+const UNIT = '%';
+const ACCENT_COLOR = '#3b82f6';
+
+/* ---------- CUSTOMER-STYLE MONTHLY DATA (for reports / drawer chart) ---------- */
+function genMonthlyOutput(line){
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return months.map((m)=>({month:m, value: Math.round(line.targetToday*22*rand(0.75,1.05))})); // ~22 working days
+}
+meters.forEach(m=>{ m.monthly = genMonthlyOutput(m); m.custName = null; m.address = m.city+' Plant, India'; });
+
+/* ---------- THEME ---------- */
+const themeToggle = document.getElementById('themeToggle');
+themeToggle.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  const theme = btn.dataset.theme;
+  document.documentElement.setAttribute('data-theme', theme);
+  themeToggle.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b===btn));
+  document.getElementById('settingsThemeSwitch').classList.toggle('on', theme==='dark');
+  setMapTheme();
+  refreshDrawerMapTheme();
+  requestAnimationFrame(()=>{ if(prodMap) prodMap.invalidateSize(); });
+});
+document.getElementById('settingsThemeSwitch').addEventListener('click', function(){
+  const isOn = this.classList.toggle('on');
+  const theme = isOn ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', theme);
+  themeToggle.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b.dataset.theme===theme));
+  setMapTheme(); refreshDrawerMapTheme();
+});
+document.querySelectorAll('.switch:not(#settingsThemeSwitch)').forEach(sw=>sw.addEventListener('click',()=>sw.classList.toggle('on')));
+
+/* ---------- SIDEBAR COLLAPSE ---------- */
+const sidebar = document.getElementById('sidebar');
+document.getElementById('collapseBtn').addEventListener('click', ()=>{ sidebar.classList.toggle('collapsed'); document.body.classList.toggle('sidebar-collapsed'); });
+
+/* ---------- MOBILE SIDEBAR ---------- */
+const sidebarOverlayEl = document.createElement('div');
+sidebarOverlayEl.className = 'sidebar-overlay';
+sidebarOverlayEl.id = 'sidebarOverlayGen';
+sidebarOverlayEl.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:39;display:none;';
+document.body.insertBefore(sidebarOverlayEl, document.querySelector('.main'));
+function openMobileSidebar(){ sidebar.classList.add('mobile-open'); sidebarOverlayEl.style.display='block'; }
+function closeMobileSidebar(){ sidebar.classList.remove('mobile-open'); sidebarOverlayEl.style.display='none'; }
+document.getElementById('hamburgerBtn').addEventListener('click', ()=>{
+  sidebar.classList.contains('mobile-open') ? closeMobileSidebar() : openMobileSidebar();
+});
+sidebarOverlayEl.addEventListener('click', closeMobileSidebar);
+
+/* ---------- NAV ---------- */
+const views = document.querySelectorAll('.view');
+const navItems = document.querySelectorAll('.navitem');
+const crumbView = document.getElementById('crumbView');
+navItems.forEach(item=>{
+  item.addEventListener('click', ()=>{
+    navItems.forEach(n=>n.classList.remove('active'));
+    item.classList.add('active');
+    const v = item.dataset.view;
+    views.forEach(view=>view.classList.toggle('active', view.id==='view-'+v));
+    crumbView.textContent = item.dataset.label;
+    closeMobileSidebar();
+    if(v==='map'){
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        initMapIfNeeded();
+        if(prodMap) prodMap.invalidateSize();
+        renderMapMarkers();
+      }));
+    }
+    if(v==='lines') renderMeterList();
+    if(v==='alarms') renderAlarmsView();
+    if(v==='insights') renderInsightsView();
+  });
+});
+
+/* ---------- KPI STRIP ---------- */
+const kpiRow = document.getElementById('kpiRow');
+const kpiDefs = [
+  {id:'oee',      label:'Overall OEE',        color:'var(--brand)'},
+  {id:'produced', label:'Produced Today',     color:'var(--ok)'},
+  {id:'downtime', label:'Total Downtime (hrs)',color:'var(--warn)'},
+  {id:'running',  label:'Lines Running',      color:'var(--ok)'},
+  {id:'alerts',   label:'Active Alarms',      color:'var(--alert)'},
+];
+kpiRow.innerHTML = kpiDefs.map(k=>`<div class="kpi"><div class="accent" style="background:${k.color}"></div>
+  <div class="label">${k.label}</div><div class="value" id="kpi-${k.id}">--</div><div class="delta up" id="kpi-${k.id}-d">+0.0%</div></div>`).join('');
+function setKpi(id,value,delta,isGood){
+  const v=document.getElementById('kpi-'+id), d=document.getElementById('kpi-'+id+'-d');
+  if(!v) return; v.textContent=value; d.textContent=delta; d.className='delta '+(isGood?'up':'down');
+}
+function randDelta(){ return (Math.random()>0.5?'+':'-')+rand(0.2,3.4).toFixed(1)+'%'; }
+function updateKPIs(){
+  const running = meters.filter(m=>m.status==='ok').length;
+  const alerts = meters.filter(m=>m.status==='alert').length;
+  const avgOee = meters.reduce((s,m)=>s+m.oee,0)/meters.length;
+  trackOeeDayStats(avgOee);
+  const produced = aggregateProduced();
+  const downtime = aggregateDowntime();
+  setKpi('oee',      avgOee.toFixed(1)+'%', randDelta(), avgOee>=75);
+  setKpi('produced', produced.toLocaleString()+' u', randDelta(), true);
+  setKpi('downtime', downtime.toFixed(1)+' hrs', downtime<20?'nominal':'▲ high', downtime<20);
+  setKpi('running',  `${running}/${meters.length}`, `${(running/meters.length*100).toFixed(0)}% active`, running>meters.length*0.7);
+  setKpi('alerts',   alerts, alerts>0?`${alerts} need review`:'all clear', alerts===0);
+  document.getElementById('navAlarmCount').textContent = meters.filter(m=>m.status==='alert'||m.status==='warn').length;
+  document.getElementById('bellPing').style.display = alerts>0 ? 'block' : 'none';
+}
+
+/* ---------- EVENT / ALARM LOG ---------- */
+const eventTemplates = {
+  ok:["Line resumed normal operation","Shift handover complete","Cycle time normalised","Quality check passed","Changeover completed"],
+  warn:["Cycle time drift detected","Performance below target","Minor quality deviation","Material running low","Operator assist requested","Vibration trending up"],
+  alert:["Emergency stop triggered","Line breakdown — mechanical fault","Safety interlock open","Quality reject spike","Conveyor jam detected","Air pressure critical low","Bearing temperature high","Power outage on line"],
+};
+let eventLog = [];
+function pushEvent(meter, severity){
+  const msg = randChoice(eventTemplates[severity]);
+  const time = new Date().toTimeString().slice(0,8);
+  const entry = {time, msg, severity, meter, acked:false};
+  eventLog.unshift(entry);
+  if(eventLog.length>200) eventLog.pop();
+  renderFeed('feedOverview', eventLog.slice(0,30));
+  if(currentMeterInDrawer===meter) renderDrawerFeed(meter);
+  const av = document.querySelector('.view.active');
+  if(av && av.id==='view-alarms') renderAlarmsView();
+  document.getElementById('navAlarmCount').textContent = meters.filter(m=>m.status==='alert'||m.status==='warn').length;
+  if(notifPanel && notifPanel.classList.contains('open')) renderNotifList();
+}
+function renderFeed(elId, list){
+  const el = document.getElementById(elId); if(!el) return;
+  el.innerHTML = list.map(ev=>{
+    const color = ev.severity==="alert"?"var(--alert)":ev.severity==="warn"?"var(--warn)":"var(--ok)";
+    return `<div class="ev"><div class="t">${ev.time}</div><div class="b" style="background:${color}"></div>
+      <div class="msg"><b>${ev.msg}</b><span class="meta">${ev.meter.id} · ${ev.meter.name} · ${ev.meter.city}</span></div></div>`;
+  }).join('') || `<div style="padding:20px; text-align:center; color:var(--muted); font-size:12px;">No events yet — production nominal.</div>`;
+}
+
+/* ---------- CHARTS ---------- */
+Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size = 10;
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const HOURS = ['06:00','07:00','08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00'];
+let chartDowntime=null;
+
+/* ---- OEE radial dial: live avg + running today's high/low ---- */
+const oeeDayStats = { max: null, min: null };
+function currentAvgOee(){ return meters.reduce((s,m)=>s+m.oee,0)/meters.length; }
+function trackOeeDayStats(avgOee){
+  if(oeeDayStats.max===null || avgOee>oeeDayStats.max) oeeDayStats.max = avgOee;
+  if(oeeDayStats.min===null || avgOee<oeeDayStats.min) oeeDayStats.min = avgOee;
+}
+function renderOeeDial(){
+  const avgOee = currentAvgOee();
+  trackOeeDayStats(avgOee);
+
+  const ring = document.getElementById('dialRingFill');
+  const valEl = document.getElementById('dialRingVal');
+  if(!ring || !valEl) return;
+  const circumference = 2*Math.PI*72;
+  const offset = circumference - (avgOee/100)*circumference;
+  ring.setAttribute('stroke-dashoffset', offset.toFixed(1));
+  ring.style.stroke = avgOee>=85 ? cssVar('--ok') : avgOee>=70 ? cssVar('--warn') : cssVar('--alert');
+  valEl.textContent = avgOee.toFixed(1)+'%';
+
+  const maxEl = document.getElementById('oeeDialMax');
+  const minEl = document.getElementById('oeeDialMin');
+  if(maxEl) maxEl.textContent = oeeDayStats.max.toFixed(1)+'%';
+  if(minEl) minEl.textContent = oeeDayStats.min.toFixed(1)+'%';
+}
+
+/* ---- Downtime by reason: persistent, slow-moving state (no big jumps between ticks) ---- */
+let downtimeState = null;
+function initDowntimeState(){
+  downtimeState = {};
+  DOWNTIME_REASONS.forEach(r=>{ downtimeState[r] = rand(1.5,4.5); });
+}
+function nudgeDowntimeState(){
+  if(!downtimeState) initDowntimeState();
+  DOWNTIME_REASONS.forEach(r=>{
+    // small, bounded step each tick — keeps bars visually stable between updates
+    downtimeState[r] = Math.max(0.3, downtimeState[r] + rand(-0.12,0.15));
+  });
+  // lines currently down nudge their own reason up slightly, for realism
+  meters.forEach(m=>{
+    if(m.status==='alert' && m.downtimeReason){
+      downtimeState[m.downtimeReason] = Math.min(12, downtimeState[m.downtimeReason] + rand(0,0.05));
+    }
+  });
+  return downtimeState;
+}
+
+function initDashboardCharts(){
+  renderOeeDial();
+
+  const dt = nudgeDowntimeState();
+  const elD = document.getElementById('chartDowntime');
+  if(elD){
+    if(chartDowntime){
+      chartDowntime.data.datasets[0].data = Object.values(dt);
+      chartDowntime.update();  // eased transition — values move gently, not instantly
+    } else {
+      chartDowntime = new Chart(elD,{
+        type:'bar',
+        data:{ labels:Object.keys(dt), datasets:[{ data:Object.values(dt),
+          backgroundColor:['#e6435f','#d6a52a','#3b82f6','#8b5cf6','#2bb673','#f59e0b'],
+          borderRadius:5, borderSkipped:false }] },
+        options:{ maintainAspectRatio:false, animation:{duration:600}, indexAxis:'y', plugins:{legend:{display:false}},
+          scales:{ x:{grid:{color:cssVar('--line')},ticks:{color:cssVar('--muted'),maxTicksLimit:4}},
+                   y:{grid:{display:false},ticks:{color:cssVar('--text-dim')}} } }
+      });
+    }
+  }
+}
+function pushChartVal(chart,val){ chart.data.datasets[0].data.push(val); chart.data.datasets[0].data.shift(); chart.update('none'); }
+
+/* ---------- CITY BARS / TOP TABLE ---------- */
+function zoneBarsHTML(){
+  const totals = PLANTS.map(c=>({name:c.name, total: aggregateProduced(byCity(c.name))}));
+  const max = Math.max(...totals.map(t=>t.total),1);
+  return totals.sort((a,b)=>b.total-a.total).map(t=>`
+    <div class="zonebar-row"><div class="zname">${t.name}</div>
+      <div class="zonebar-track"><div class="zonebar-fill" style="width:${(t.total/max*100).toFixed(0)}%"></div></div>
+      <div class="zonebar-val">${t.total.toLocaleString()}</div></div>`).join('');
+}
+function renderCityBars(){ document.getElementById('cityBars').innerHTML = zoneBarsHTML(); }
+
+function statusColor(s){ return s==='alert'?cssVar('--alert'):s==='warn'?cssVar('--warn'):s==='idle'?cssVar('--muted'):cssVar('--ok'); }
+function top5Row(m, rank){
+  const catColor = statusColor(m.status);
+  return `<tr onclick="openMeterDrawer('${m.id}')">
+    <td style="font-weight:700;color:${catColor};font-size:13px;">#${rank}</td>
+    <td><b style="font-size:12px">${m.name}</b><br><span style="font-size:10px;color:var(--muted)">${m.id}</span></td>
+    <td>${m.city}</td>
+    <td style="font-size:10.5px;color:var(--muted)">${m.product}</td>
+    <td class="flow" style="color:${m.oee>=85?'var(--ok)':m.oee>=70?'var(--text)':'var(--alert)'}">${m.oee.toFixed(1)}%</td>
+    <td><span class="badge ${m.status}">${m.status==='ok'?'RUNNING':m.status==='warn'?'ATTENTION':m.status==='idle'?'IDLE':'DOWN'}</span></td></tr>`;
+}
+function renderTop5Least5(){
+  const active = meters.slice().sort((a,b)=>b.oee-a.oee);
+  const t5 = document.getElementById('top5Table');
+  const l5 = document.getElementById('least5Table');
+  if(t5) t5.innerHTML = active.slice(0,5).map((m,i)=>top5Row(m,i+1)).join('');
+  if(l5) l5.innerHTML = active.slice(-5).reverse().map((m,i)=>top5Row(m,i+1)).join('');
+}
+
+/* ---------- LEAFLET MAP ---------- */
+let prodMap, markerCluster, mapInited=false, prodTileLayer=null;
+function currentMapTileUrl(){
+  const theme = document.documentElement.getAttribute('data-theme');
+  return theme==='light'
+    ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
+    : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+}
+function setMapTheme(){
+  if(!mapInited) return;
+  if(prodTileLayer) prodMap.removeLayer(prodTileLayer);
+  prodTileLayer = L.tileLayer(currentMapTileUrl(), { attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:'abcd', maxZoom:19 }).addTo(prodMap);
+  prodTileLayer.bringToBack();
+}
+function initMapIfNeeded(){
+  if(mapInited) return;
+  prodMap = L.map('prodMap', {scrollWheelZoom:true}).setView([22.5,79.5], 5);
+  prodTileLayer = L.tileLayer(currentMapTileUrl(), { attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:'abcd', maxZoom:19 }).addTo(prodMap);
+  markerCluster = L.markerClusterGroup({
+    iconCreateFunction: function(cluster){
+      const markers = cluster.getAllChildMarkers();
+      const hasAlert = markers.some(mk=>mk.options.meterStatus==='alert');
+      const hasWarn  = markers.some(mk=>mk.options.meterStatus==='warn');
+      const color = hasAlert ? cssVar('--alert') : hasWarn ? cssVar('--warn') : cssVar('--ok');
+      const count = cluster.getChildCount();
+      return L.divIcon({
+        html:`<div style="background:${color}; width:${Math.min(54,32+count*2)}px; height:${Math.min(54,32+count*2)}px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#06181c; font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:12px; border:3px solid ${cssVar('--panel')}; box-shadow:0 0 14px ${color}66;">${count}</div>`,
+        className:'', iconSize:[40,40]
+      });
+    }
+  });
+  prodMap.addLayer(markerCluster);
+  let clusterTip = null;
+  markerCluster.on('clustermouseover', function(e){
+    const childMarkers = e.layer.getAllChildMarkers();
+    const cities = [...new Set(childMarkers.map(mk=>mk.options.meterCity))];
+    const avgOeeC = childMarkers.reduce((s,mk)=>s+(mk.options.meterOee||0),0)/childMarkers.length;
+    const alertCount = childMarkers.filter(mk=>mk.options.meterStatus==='alert').length;
+    const label = cities.length===1 ? cities[0] : cities.length+' plants';
+    if(clusterTip) prodMap.removeLayer(clusterTip);
+    clusterTip = L.tooltip({direction:'top', offset:[0,-14], opacity:1, className:'meter-hover-tip', sticky:true})
+      .setLatLng(e.layer.getLatLng())
+      .setContent(`<div class="ht-title">${label}</div>
+        <div class="ht-row"><span>Lines</span><span>${childMarkers.length}</span></div>
+        <div class="ht-row"><span>Avg OEE</span><span>${avgOeeC.toFixed(1)}%</span></div>
+        <div class="ht-row"><span>Alarms</span><span>${alertCount}</span></div>`)
+      .addTo(prodMap);
+  });
+  markerCluster.on('clustermouseout', function(){ if(clusterTip){ prodMap.removeLayer(clusterTip); clusterTip=null; } });
+  mapInited = true;
+  new ResizeObserver(()=>{ if(prodMap) prodMap.invalidateSize(); }).observe(document.getElementById('prodMap'));
+}
+function renderMapMarkers(){
+  if(!mapInited) return;
+  markerCluster.clearLayers();
+  document.getElementById('mapMeterCount').textContent = meters.length + ' lines';
+  meters.forEach(m=>{
+    const color = statusColor(m.status);
+    const icon = L.divIcon({
+      html:`<div style="width:14px; height:14px; border-radius:50%; background:${color}; border:2px solid ${cssVar('--panel')}; box-shadow:0 0 6px ${color};"></div>`,
+      className:'', iconSize:[14,14]
+    });
+    const marker = L.marker([m.lat,m.lng], {icon, meterStatus:m.status, meterCity:m.city, meterOee:m.oee});
+    marker.bindTooltip(
+      `<div class="ht-title">${m.name} <span style="color:${color}">●</span></div>
+       <div class="ht-row"><span>Plant</span><span>${m.city}</span></div>
+       <div class="ht-row"><span>Product</span><span>${m.product}</span></div>
+       <div class="ht-row"><span>OEE</span><span>${m.oee.toFixed(1)}%</span></div>
+       <div class="ht-row"><span>Status</span><span>${m.status==='ok'?'Running':m.status==='warn'?'Attention':m.status==='idle'?'Idle':'Down'}</span></div>`,
+      {direction:'top', offset:[0,-10], opacity:1, className:'meter-hover-tip', sticky:true}
+    );
+    marker.on('click', ()=> openMeterDrawer(m.id));
+    markerCluster.addLayer(marker);
+  });
+}
+
+/* ---------- LINES LIST / GRID ---------- */
+let viewMode = 'grid';
+document.getElementById('viewModeSeg').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#viewModeSeg button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); viewMode = btn.dataset.mode; renderMeterList();
+});
+const cityFilterSel = document.getElementById('cityFilter');
+PLANTS.forEach(c=>{ const o=document.createElement('option'); o.value=c.name; o.textContent=c.name; cityFilterSel.appendChild(o); });
+const typeFilterSel = document.getElementById('typeFilter');
+PRODUCTS.forEach(p=>{ const o=document.createElement('option'); o.value=p; o.textContent=p; typeFilterSel.appendChild(o); });
+['cityFilter','statusFilter','typeFilter','meterSearch'].forEach(id=>document.getElementById(id).addEventListener('input', renderMeterList));
+
+function filteredMeters(){
+  const city = cityFilterSel.value, status = document.getElementById('statusFilter').value, type = document.getElementById('typeFilter').value, q = document.getElementById('meterSearch').value.trim().toLowerCase();
+  return meters.filter(m=> (city==='all'||m.city===city) && (status==='all'||m.status===status) && (type==='all'||m.product===type) && (!q||(m.id+' '+m.name+' '+m.product).toLowerCase().includes(q)) );
+}
+function renderMeterList(){
+  const list = filteredMeters();
+  document.getElementById('invCountTag').textContent = list.length + ' lines';
+  const wrap = document.getElementById('meterListWrap');
+  const grouped = {};
+  list.forEach(m=>{ (grouped[m.city] = grouped[m.city]||[]).push(m); });
+  const cityKeys = Object.keys(grouped).sort();
+  if(cityKeys.length===0){ wrap.innerHTML = `<div class="panel" style="text-align:center; color:var(--muted); padding:40px;">No lines match these filters.</div>`; return; }
+
+  const statusLabel = s => s==='ok'?'RUNNING':s==='warn'?'ATTENTION':s==='idle'?'IDLE':'DOWN';
+  const oeeColor = m => m.oee>=85?'var(--ok)':m.oee>=70?'var(--warn)':'var(--alert)';
+
+  if(viewMode==='grid'){
+    wrap.innerHTML = cityKeys.map(city=>`
+      <div class="city-section">
+        <div class="city-section-head"><h4>${city} Plant</h4><span class="count">${grouped[city].length} lines</span></div>
+        <div class="meter-cards">${grouped[city].map(m=>`
+          <div class="meter-card" onclick="openMeterDrawer('${m.id}')">
+            <div class="mc-top">
+              <div><div class="mc-id">${m.name}</div><div style="font-size:10px;font-family:var(--font-mono);color:var(--muted);margin-top:1px;">${m.id}</div></div>
+              <span class="badge ${m.status}">${statusLabel(m.status)}</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">${m.product}</div>
+            <div class="mc-flow" style="color:${oeeColor(m)}">${m.oee.toFixed(1)} <span>% OEE</span></div>
+            <div class="mc-meta">${m.producedToday.toLocaleString()} / ${m.targetToday.toLocaleString()} units · ${m.downtimeHrs.toFixed(1)}h down</div>
+            <div class="mc-meta" style="margin-top:4px;"><span class="freshness-tag" style="display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:10px;color:var(--muted);background:var(--panel-3);border:1px solid var(--line);padding:3px 9px;border-radius:999px;"><i style="width:6px;height:6px;border-radius:50%;background:var(--ok);"></i>${m.shift.split(' ')[1]||''} · ${m.operator}</span></div>
+          </div>`).join('')}</div>
+      </div>`).join('');
+  } else {
+    wrap.innerHTML = cityKeys.map(city=>`
+      <div class="city-section">
+        <div class="city-section-head"><h4>${city} Plant</h4><span class="count">${grouped[city].length} lines</span></div>
+        <div class="panel" style="padding:6px 12px;">
+          <table><thead><tr><th>Line</th><th>Product</th><th>OEE</th><th>Produced</th><th>Target</th><th>Downtime</th><th>Status</th></tr></thead>
+          <tbody>${grouped[city].map(m=>`<tr onclick="openMeterDrawer('${m.id}')">
+              <td><b style="font-size:12px">${m.name}</b><br><span style="font-size:10px;color:var(--muted)">${m.id}</span></td>
+              <td style="font-size:11px;color:var(--muted)">${m.product}</td>
+              <td class="flow" style="color:${oeeColor(m)}">${m.oee.toFixed(1)}%</td>
+              <td>${m.producedToday.toLocaleString()}</td>
+              <td>${m.targetToday.toLocaleString()}</td>
+              <td>${m.downtimeHrs.toFixed(1)}h</td>
+              <td><span class="badge ${m.status}">${statusLabel(m.status)}</span></td>
+            </tr>`).join('')}</tbody></table>
+        </div>
+      </div>`).join('');
+  }
+}
+
+/* ---------- LINE DETAIL DRAWER ---------- */
+const drawerOverlay = document.getElementById('drawerOverlay');
+const meterDrawer = document.getElementById('meterDrawer');
+let currentMeterInDrawer = null;
+let drawerChart = null, drawerMap = null;
+document.getElementById('drawerCloseBtn').addEventListener('click', closeMeterDrawer);
+drawerOverlay.addEventListener('click', ()=>{
+  closeMeterDrawer();
+  document.getElementById('drawerOverlay').classList.remove('open');
+});
+function closeMeterDrawer(){ drawerOverlay.classList.remove('open'); meterDrawer.classList.remove('open'); currentMeterInDrawer=null; }
+
+function openMeterDrawer(id){
+  const m = meters.find(x=>x.id===id); if(!m) return;
+  currentMeterInDrawer = m;
+  const statusLabel = m.status==='ok'?'RUNNING':m.status==='warn'?'ATTENTION':m.status==='idle'?'IDLE':'DOWN';
+  document.getElementById('dDrawerId').textContent = `${m.name} — ${m.product}`;
+  document.getElementById('dDrawerSub').innerHTML = `${m.city} Plant · <span style="color:${statusColor(m.status)}">${statusLabel}</span> · ${m.shift}`;
+
+  // OEE ring
+  const circumference = 2*Math.PI*42;
+  const offset = circumference - (m.oee/100)*circumference;
+  const ring = document.getElementById('oeeRingFill');
+  ring.setAttribute('stroke-dasharray', circumference.toFixed(1));
+  ring.setAttribute('stroke-dashoffset', offset.toFixed(1));
+  ring.style.stroke = m.oee>=85?cssVar('--ok'):m.oee>=70?cssVar('--warn'):cssVar('--alert');
+  document.getElementById('oeeRingVal').textContent = m.oee.toFixed(1)+'%';
+  document.getElementById('oeeAvailFill').style.width = m.availability.toFixed(0)+'%';
+  document.getElementById('oeeAvailVal').textContent = m.availability.toFixed(1)+'%';
+  document.getElementById('oeePerfFill').style.width = m.performance.toFixed(0)+'%';
+  document.getElementById('oeePerfVal').textContent = m.performance.toFixed(1)+'%';
+  document.getElementById('oeeQualFill').style.width = m.quality.toFixed(0)+'%';
+  document.getElementById('oeeQualVal').textContent = m.quality.toFixed(1)+'%';
+
+  document.getElementById('dDrawerStats').innerHTML = [
+    ['Produced Today', m.producedToday.toLocaleString()+' u'],
+    ['Target Today', m.targetToday.toLocaleString()+' u'],
+    ['Rejects', m.rejects.toLocaleString()+' u'],
+    ['Cycle Time', m.cycleTimeSec.toFixed(1)+'s (target '+m.targetCycleTimeSec.toFixed(1)+'s)'],
+    ['Uptime', m.uptimeHrs.toFixed(1)+' hrs'],
+    ['Downtime', m.downtimeHrs.toFixed(1)+' hrs'+(m.downtimeReason?' — '+m.downtimeReason:'')],
+    ['Operator', m.operator],
+    ['Last Maintenance', Math.round((Date.now()-m.lastMaintenance.getTime())/86400000)+' days ago'],
+  ].map(([l,v])=>`<div class="ds"><div class="l">${l}</div><div class="v" style="font-size:${String(v).length>10?'12px':'15px'}">${v}</div></div>`).join('');
+
+  if(drawerChart) drawerChart.destroy();
+  const dCtx = document.getElementById('dDrawerChart');
+  const hourlyOutput = HOURS.map(()=> Math.round(m.targetRate * (m.performance/100) * rand(0.7,1.15)));
+  const hourlyTarget = HOURS.map(()=> Math.round(m.targetRate));
+  drawerChart = new Chart(dCtx,{
+    type:'bar',
+    data:{ labels:HOURS, datasets:[
+      {label:'Output', data:hourlyOutput, backgroundColor:cssVar('--brand')+'cc', borderRadius:4, borderSkipped:false},
+      {label:'Target', data:hourlyTarget, backgroundColor:cssVar('--line'), borderRadius:4, borderSkipped:false}
+    ]},
+    options:{ maintainAspectRatio:false, plugins:{legend:{display:true, labels:{color:cssVar('--muted'), boxWidth:10, font:{size:9}}}},
+      scales:{ x:{grid:{display:false},ticks:{color:cssVar('--muted'),font:{size:8}, maxRotation:0}},
+               y:{grid:{color:cssVar('--line')},ticks:{color:cssVar('--muted'),maxTicksLimit:4}} } }
+  });
+
+  renderDrawerFeed(m);
+
+  drawerOverlay.classList.add('open');
+  meterDrawer.classList.add('open');
+
+  setTimeout(()=>{
+    if(!drawerMap){
+      drawerMap = L.map('dDrawerMap', {zoomControl:false, dragging:false, scrollWheelZoom:false}).setView([m.lat,m.lng], 11);
+      L.tileLayer(currentMapTileUrl(), {subdomains:'abcd'}).addTo(drawerMap);
+      drawerMap._marker = L.marker([m.lat,m.lng]).addTo(drawerMap);
+    } else {
+      drawerMap.setView([m.lat,m.lng], 11);
+      drawerMap._marker.setLatLng([m.lat,m.lng]);
+    }
+    drawerMap.invalidateSize();
+  }, 120);
+}
+function renderDrawerFeed(m){
+  const related = eventLog.filter(e=>e.meter.id===m.id).slice(0,15);
+  renderFeed('dDrawerFeed', related);
+}
+function refreshDrawerMapTheme(){
+  if(!drawerMap) return;
+  drawerMap.eachLayer(l=>{ if(l instanceof L.TileLayer) drawerMap.removeLayer(l); });
+  L.tileLayer(currentMapTileUrl(), {subdomains:'abcd'}).addTo(drawerMap).bringToBack();
+}
+
+/* ---------- ALARMS VIEW ---------- */
+let sevFilterVal = 'all';
+document.getElementById('sevFilter').addEventListener('click',(e)=>{
+  const chip = e.target.closest('.sev-chip'); if(!chip) return;
+  document.querySelectorAll('#sevFilter .sev-chip').forEach(c=>c.classList.remove('active'));
+  chip.classList.add('active'); sevFilterVal = chip.dataset.sev; renderAlarmsView();
+});
+function renderAlarmsView(){
+  const critical = eventLog.filter(e=>e.severity==='alert').length;
+  const warn = eventLog.filter(e=>e.severity==='warn').length;
+  const resolved = eventLog.filter(e=>e.severity==='ok').length;
+  document.getElementById('alarmKpis').innerHTML = [
+    ['Total events (session)', eventLog.length, 'var(--text)'],
+    ['Critical', critical, 'var(--alert)'],
+    ['Warnings', warn, 'var(--warn)'],
+    ['Resolved / nominal', resolved, 'var(--ok)'],
+  ].map(([l,v,c])=>`<div class="kpi"><div class="accent" style="background:${c}"></div><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+  const list = sevFilterVal==='all' ? eventLog : eventLog.filter(e=>e.severity===sevFilterVal);
+  document.getElementById('alarmCountTag').textContent = list.length+' events';
+  document.getElementById('alarmTable').innerHTML = list.slice(0,60).map((ev)=>{
+    return `<tr><td>${ev.time}</td><td><span class="badge ${ev.severity}">${ev.severity.toUpperCase()}</span></td>
+      <td>${ev.meter.name} (${ev.meter.id})</td><td>${ev.meter.city}</td><td style="font-family:var(--font-display);">${ev.msg}</td>
+      <td><button class="ack-btn ${ev.acked?'done':''}" onclick="ackEvent(${eventLog.indexOf(ev)}, this)">${ev.acked?'Acked':'Acknowledge'}</button></td></tr>`;
+  }).join('') || `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:24px;">No events in this category.</td></tr>`;
+}
+function ackEvent(idx, btn){ if(eventLog[idx]){ eventLog[idx].acked = true; btn.textContent='Acked'; btn.classList.add('done'); } }
+document.getElementById('exportAlarmsBtn').addEventListener('click', ()=>{
+  const rows = [['Time','Severity','Line','Plant','Description']].concat(eventLog.map(e=>[e.time,e.severity,e.meter.name+' ('+e.meter.id+')',e.meter.city,e.msg]));
+  const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'altrex-mes-alarms-export.csv'; a.click();
+});
+
+/* ---------- AI INSIGHTS ---------- */
+const INSIGHT_TEMPLATES = {
+  anomaly: [
+    m=>`OEE for ${m.name} (${m.city}) dropped ${rand(5,14).toFixed(1)}% versus its 7-day average — investigate changeover or micro-stops.`,
+    m=>`Cycle time on ${m.name} has drifted ${rand(8,20).toFixed(0)}% above target for the last 3 hours.`,
+    m=>`Reject rate on ${m.name} spiked to ${rand(4,9).toFixed(1)}% — well above the 2% control limit.`,
+    m=>`Unusual vibration pattern flagged on ${m.name} — signature resembles early bearing wear.`,
+  ],
+  prediction: [
+    m=>`Predictive model estimates a ${rand(60,88).toFixed(0)}% chance of unplanned downtime on ${m.name} within the next 48 hours.`,
+    m=>`Based on wear trend, ${m.name}'s tooling is projected to need replacement in ~${Math.round(rand(3,12))} days.`,
+    m=>`Forecast: ${m.city} plant is on pace to miss today's production target by ${rand(3,11).toFixed(0)}% if current OEE holds.`,
+    m=>`${m.name} shows early signature of the same fault pattern that preceded last month's 6-hour breakdown.`,
+  ],
+  recommendation: [
+    m=>`Shifting ${m.name}'s changeover sequence could recover an estimated ${rand(1.5,4.5).toFixed(1)}% OEE.`,
+    m=>`Consider scheduling preventive maintenance on ${m.name} during the next planned changeover window to avoid unplanned stops.`,
+    m=>`${m.name}'s shift-B performance is consistently ${rand(4,9).toFixed(0)}% higher than shift-C — worth reviewing SOP adherence.`,
+    m=>`Rebalancing target rate on ${m.name} to match verified capacity could reduce false performance-loss flags.`,
+  ],
+  trend: [
+    m=>`${m.city} plant's overall OEE has improved ${rand(2,7).toFixed(1)}% week-over-week, led by ${m.name}.`,
+    m=>`Downtime due to material shortage is trending down ${rand(10,25).toFixed(0)}% this month across all plants.`,
+    m=>`${m.product} production lines are averaging ${rand(2,6).toFixed(1)}% higher OEE than the plant-wide mean.`,
+    m=>`Quality scores across the network have been stable above ${rand(96,99).toFixed(1)}% for 5 consecutive days.`,
+  ],
+};
+let insightLog = [];
+let insightFilterVal = 'all';
+function generateInsight(){
+  const types = ['anomaly','prediction','recommendation','trend'];
+  const type = randChoice(types);
+  const m = randChoice(meters);
+  const desc = randChoice(INSIGHT_TEMPLATES[type])(m);
+  const titles = {
+    anomaly:'Anomaly Detected', prediction:'Predictive Alert', recommendation:'Optimization Recommendation', trend:'Trend Observed'
+  };
+  insightLog.unshift({
+    type, title: titles[type], desc, meter: m,
+    confidence: Math.round(rand(68,97)),
+    time: new Date().toTimeString().slice(0,8),
+  });
+  if(insightLog.length > 60) insightLog.pop();
+  document.getElementById('navInsightCount').textContent = insightLog.length;
+  const av = document.querySelector('.view.active');
+  if(av && av.id==='view-insights') renderInsightsView();
+}
+document.getElementById('insightFilter').addEventListener('click', e=>{
+  const chip = e.target.closest('.sev-chip'); if(!chip) return;
+  document.querySelectorAll('#insightFilter .sev-chip').forEach(c=>c.classList.remove('active'));
+  chip.classList.add('active'); insightFilterVal = chip.dataset.type; renderInsightsView();
+});
+let insightViewMode = 'grid';
+document.getElementById('insightViewSeg').addEventListener('click', e=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#insightViewSeg button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); insightViewMode = btn.dataset.mode; renderInsightsView();
+});
+const INSIGHT_ICONS = {
+  anomaly:'<path d="M10.3 3.9 2.6 17.5a1.5 1.5 0 0 0 1.3 2.2h16.2a1.5 1.5 0 0 0 1.3-2.2L13.7 3.9a1.5 1.5 0 0 0-2.6 0Z"/><path d="M12 9.5v4M12 16.5h.01"/>',
+  prediction:'<path d="M12 2a5 5 0 0 0-5 5c0 2 1 3 1 4.5V14h8v-2.5c0-1.5 1-2.5 1-4.5a5 5 0 0 0-5-5Z"/><path d="M9 17h6M10 20h4"/>',
+  recommendation:'<path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  trend:'<path d="M4 19V9M11 19V4M18 19v-7"/>',
+};
+function renderInsightsView(){
+  const anomalies = insightLog.filter(i=>i.type==='anomaly').length;
+  const predictions = insightLog.filter(i=>i.type==='prediction').length;
+  const recs = insightLog.filter(i=>i.type==='recommendation').length;
+  const avgConf = insightLog.length ? (insightLog.reduce((s,i)=>s+i.confidence,0)/insightLog.length) : 0;
+  document.getElementById('aiSummary').innerHTML = [
+    ['Anomalies Detected', anomalies],
+    ['Active Predictions', predictions],
+    ['Recommendations', recs],
+    ['Avg. Model Confidence', avgConf.toFixed(0)+'%'],
+  ].map(([l,v])=>`<div class="ai-stat"><div class="accent"></div><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+
+  const list = insightFilterVal==='all' ? insightLog : insightLog.filter(i=>i.type===insightFilterVal);
+  const cardsEl = document.getElementById('insightCards');
+  const listWrap = document.getElementById('insightListWrap');
+  const tableEl = document.getElementById('insightTable');
+
+  if(insightViewMode==='list'){
+    cardsEl.style.display = 'none';
+    listWrap.style.display = 'block';
+    if(!list.length){ tableEl.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:24px;">No insights yet — the model is still analyzing live data.</td></tr>`; return; }
+    const typeColor = t => t==='anomaly'?'var(--alert)':t==='prediction'?'var(--ai)':t==='recommendation'?'var(--ok)':'var(--brand)';
+    tableEl.innerHTML = list.slice(0,60).map(ins=>`
+      <tr onclick="openMeterDrawer('${ins.meter.id}')">
+        <td><span class="badge" style="background:${typeColor(ins.type)}22; color:${typeColor(ins.type)}">${ins.title}</span></td>
+        <td style="font-family:var(--font-display); font-size:11.5px; color:var(--text-dim); max-width:340px; white-space:normal;">${ins.desc}</td>
+        <td>${ins.meter.name} <span style="color:var(--muted)">(${ins.meter.city})</span></td>
+        <td style="color:${ins.confidence>=85?'var(--ok)':ins.confidence>=70?'var(--warn)':'var(--alert)'}">${ins.confidence}%</td>
+        <td>${ins.time}</td>
+      </tr>`).join('');
+    return;
+  }
+
+  cardsEl.style.display = 'grid';
+  listWrap.style.display = 'none';
+  const el = cardsEl;
+  if(!list.length){ el.innerHTML = `<div class="panel" style="text-align:center; color:var(--muted); padding:40px; grid-column:1/-1;">No insights yet — the model is still analyzing live data.</div>`; return; }
+  el.innerHTML = list.slice(0,40).map(ins=>`
+    <div class="insight-card ${ins.type}">
+      <div class="insight-head">
+        <div class="insight-type"><div class="itc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${INSIGHT_ICONS[ins.type]}</svg></div>${ins.title}</div>
+        <div class="insight-time">${ins.time}</div>
+      </div>
+      <div class="insight-desc">${ins.desc}</div>
+      <div class="insight-foot">
+        <div class="confidence-wrap">
+          <span class="confidence-label">CONF</span>
+          <div class="confidence-track"><div class="confidence-fill" style="width:${ins.confidence}%"></div></div>
+          <span class="confidence-label">${ins.confidence}%</span>
+        </div>
+        <span class="insight-line-tag" onclick="openMeterDrawer('${ins.meter.id}')">${ins.meter.name} →</span>
+      </div>
+    </div>`).join('');
+}
+
+/* ---------- PDF REPORTS ---------- */
+function generateReport(type){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 40; let y = 50;
+
+  doc.setFillColor(59,130,246); doc.rect(0,0,pageW,70,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(18);
+  doc.text('Altrex MES — Production & OEE Console', margin, 32);
+  doc.setFontSize(10); doc.setFont('helvetica','normal');
+  doc.text('Demo report · generated ' + new Date().toLocaleString(), margin, 50);
+  y = 95; doc.setTextColor(20,20,20);
+
+  if(type==='consumption'){
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Shift Production Summary', margin, y); y+=22;
+    doc.setFontSize(10); doc.setFont('helvetica','normal');
+    const avgOee = meters.reduce((s,m)=>s+m.oee,0)/meters.length;
+    doc.text(`Produced today: ${aggregateProduced().toLocaleString()} units · Overall OEE: ${avgOee.toFixed(1)}% · Total downtime: ${aggregateDowntime().toFixed(1)} hrs`, margin, y); y+=24;
+    doc.setFont('helvetica','bold'); doc.text('Plant', margin, y); doc.text('Lines', margin+140, y); doc.text('Produced', margin+210, y); doc.text('Target', margin+290, y); doc.text('Avg OEE', margin+360, y); doc.text('Downtime', margin+430, y); y+=8;
+    doc.setLineWidth(0.5); doc.line(margin, y, pageW-margin, y); y+=14; doc.setFont('helvetica','normal');
+    PLANTS.forEach(c=>{
+      const cm = byCity(c.name);
+      const avgOeeP = cm.reduce((s,m)=>s+m.oee,0)/(cm.length||1);
+      doc.text(c.name, margin, y); doc.text(String(cm.length), margin+140, y);
+      doc.text(aggregateProduced(cm).toLocaleString(), margin+210, y); doc.text(cm.reduce((s,m)=>s+m.targetToday,0).toLocaleString(), margin+290, y);
+      doc.text(avgOeeP.toFixed(1)+'%', margin+360, y); doc.text(aggregateDowntime(cm).toFixed(1)+'h', margin+430, y);
+      y+=18; if(y>760){ doc.addPage(); y=50; }
+    });
+  }
+
+  if(type==='alarms'){
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Downtime Analysis Report', margin, y); y+=22;
+    doc.setFontSize(10); doc.setFont('helvetica','normal');
+    const alertList = eventLog.filter(e=>e.severity!=='ok').slice(0,50);
+    doc.text(`${alertList.length} fault / anomaly events recorded this session. Total downtime: ${aggregateDowntime().toFixed(1)} hrs.`, margin, y); y+=24;
+    doc.setFont('helvetica','bold');
+    doc.text('Time', margin, y); doc.text('Severity', margin+65, y); doc.text('Line', margin+145, y); doc.text('Plant', margin+225, y); doc.text('Description', margin+300, y); y+=8;
+    doc.line(margin, y, pageW-margin, y); y+=14; doc.setFont('helvetica','normal');
+    if(!alertList.length){ doc.text('No anomalies recorded yet.', margin, y); }
+    alertList.forEach(ev=>{
+      doc.text(ev.time, margin, y); doc.text(ev.severity.toUpperCase(), margin+65, y);
+      doc.text(ev.meter.name, margin+145, y); doc.text(ev.meter.city, margin+225, y);
+      doc.text(ev.msg, margin+300, y, {maxWidth:200}); y+=18; if(y>760){ doc.addPage(); y=50; }
+    });
+  }
+
+  if(type==='audit'){
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('OEE Line Registry — Full Export', margin, y); y+=22;
+    doc.setFontSize(9); doc.setFont('helvetica','normal');
+    doc.text(`${meters.length} lines across ${PLANTS.length} plants. Snapshot: ${new Date().toLocaleString()}.`, margin, y); y+=20;
+    doc.setFont('helvetica','bold');
+    doc.text('Line', margin, y); doc.text('Plant', margin+70, y); doc.text('Avail', margin+150, y); doc.text('Perf', margin+195, y); doc.text('Qual', margin+235, y); doc.text('OEE', margin+280, y); doc.text('Status', margin+325, y);
+    y+=8; doc.line(margin, y, pageW-margin, y); y+=12; doc.setFont('helvetica','normal');
+    meters.forEach(m=>{
+      doc.text(m.name+' ('+m.id+')', margin, y); doc.text(m.city, margin+70, y);
+      doc.text(m.availability.toFixed(0)+'%', margin+150, y); doc.text(m.performance.toFixed(0)+'%', margin+195, y);
+      doc.text(m.quality.toFixed(0)+'%', margin+235, y); doc.text(m.oee.toFixed(1)+'%', margin+280, y);
+      doc.text((m.status==='ok'?'RUNNING':m.status==='warn'?'ATTENTION':m.status==='idle'?'IDLE':'DOWN'), margin+325, y);
+      y+=15; if(y>770){ doc.addPage(); y=50; }
+    });
+  }
+
+  doc.setFontSize(8); doc.setTextColor(150);
+  doc.text('Simulated demo data — for presentation purposes only. Altrex MES Console v1.0', margin, 825);
+  doc.save(`altrex-mes-${type}-report.pdf`);
+}
+
+/* ---------- NOTIFICATION PANEL ---------- */
+let notifFilter = 'all';
+let notifRead = new Set();
+const notifPanel   = document.getElementById('notifPanel');
+const notifOverlay = document.getElementById('notifOverlay');
+const bellBtn      = document.getElementById('bellBtn');
+function openNotifPanel(){ if(!notifPanel||!notifOverlay) return; notifPanel.classList.add('open'); notifOverlay.classList.add('open'); renderNotifList(); }
+function closeNotifPanel(){ if(!notifPanel||!notifOverlay) return; notifPanel.classList.remove('open'); notifOverlay.classList.remove('open'); }
+if(bellBtn) bellBtn.addEventListener('click', (e)=>{ e.stopPropagation(); notifPanel && notifPanel.classList.contains('open') ? closeNotifPanel() : openNotifPanel(); });
+if(notifOverlay) notifOverlay.addEventListener('click', closeNotifPanel);
+const _notifClose = document.getElementById('notifClose'); if(_notifClose) _notifClose.addEventListener('click', closeNotifPanel);
+const _notifClear = document.getElementById('notifClear'); if(_notifClear) _notifClear.addEventListener('click', ()=>{
+  eventLog.forEach((_,i)=>notifRead.add(i));
+  const bp = document.getElementById('bellPing'); if(bp) bp.style.display='none';
+  renderNotifList();
+});
+const _notifTabs = document.getElementById('notifTabs'); if(_notifTabs) _notifTabs.addEventListener('click', e=>{
+  const t = e.target.closest('.notif-tab'); if(!t) return;
+  document.querySelectorAll('.notif-tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); notifFilter = t.dataset.filter; renderNotifList();
+});
+function renderNotifList(){
+  const list = notifFilter==='all' ? eventLog : eventLog.filter(e=>e.severity===notifFilter);
+  const badge = eventLog.filter((_,i)=>!notifRead.has(i)).length;
+  document.getElementById('notifBadge').textContent = badge;
+  document.getElementById('notifBadge').style.display = badge ? 'inline' : 'none';
+  const el = document.getElementById('notifList');
+  if(!list.length){ el.innerHTML = '<div class="notif-empty">No events in this category</div>'; return; }
+  el.innerHTML = list.slice(0,50).map((ev)=>{
+    const color = ev.severity==='alert'?'var(--alert)':ev.severity==='warn'?'var(--warn)':'var(--ok)';
+    const unread = !notifRead.has(eventLog.indexOf(ev));
+    return `<div class="notif-item" onclick="notifRead.add(${eventLog.indexOf(ev)}); openMeterDrawer('${ev.meter.id}'); closeNotifPanel(); renderNotifList();">
+      <div class="notif-dot" style="background:${color};${ev.severity==='alert'?'box-shadow:0 0 6px '+color:''}"></div>
+      <div class="notif-body">
+        <b${unread?' style="color:var(--text)"':''}>${ev.msg}</b>
+        <div class="nm">${ev.meter.name} · ${ev.meter.city}</div>
+        <div class="nt">${ev.time}${unread?' &nbsp;<span style="color:var(--brand);font-size:9px">● NEW</span>':''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- CLOCK ---------- */
+function tickClock(){
+  const t = new Date().toTimeString().slice(0,8);
+  ['clock1','clock2','clock3'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=t; });
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ---------- SIMULATION LOOP ---------- */
+function simulateTick(){
+  meters.forEach(m=>{
+    if(m.status==='idle') return;
+    if(m.status==='alert'){
+      m.performance = Math.max(0, m.performance - rand(0,2));
+    } else {
+      m.availability = Math.max(40, Math.min(99.5, m.availability + rand(-0.6,0.6)));
+      m.performance  = Math.max(40, Math.min(99.5, m.performance + rand(-0.8,0.8)));
+      m.quality      = Math.max(80, Math.min(99.9, m.quality + rand(-0.2,0.2)));
+    }
+    m.oee = (m.availability*m.performance*m.quality)/10000;
+    m.actualRate = m.targetRate * (m.performance/100);
+    if(m.status==='ok'){
+      m.producedToday += Math.round(m.actualRate/60*1.8/60*100)/100 || 0; // small live tick increment
+      m.uptimeHrs = Math.min(8, m.uptimeHrs + 0.0005);
+    } else if(m.status==='alert'){
+      m.downtimeHrs = Math.min(8, m.downtimeHrs + 0.0008);
+    }
+    const syncChance = m.freshness==='hourly' ? 0.02 : 0.003;
+    if(Math.random() < syncChance) m.lastSync = new Date();
+  });
+
+  if(Math.random()<0.5){
+    const m = randChoice(meters);
+    const roll = Math.random();
+    let ns = m.status;
+    if(roll<0.08) ns='alert'; else if(roll<0.24) ns='warn'; else if(roll<0.28) ns='idle'; else ns='ok';
+    if(ns!==m.status){
+      m.status = ns;
+      if(ns==='alert'){ m.downtimeReason = randChoice(DOWNTIME_REASONS); pushEvent(m,'alert'); }
+      if(ns==='warn') pushEvent(m,'warn');
+      if(ns==='ok'){ m.downtimeReason = null; if(Math.random()<0.4) pushEvent(m,'ok'); }
+    }
+  }
+
+  // occasionally generate a fresh AI insight
+  if(Math.random() < 0.28) generateInsight();
+
+  updateKPIs(); renderCityBars(); renderTop5Least5();
+
+  const activeView = document.querySelector('.view.active').id;
+  if(activeView==='view-overview'){ initDashboardCharts(); }
+  if(activeView==='view-map') renderMapMarkers();
+  if(activeView==='view-lines') renderMeterList();
+  if(activeView==='view-alarms') renderAlarmsView();
+  if(activeView==='view-insights') renderInsightsView();
+  if(currentMeterInDrawer){
+    const m = currentMeterInDrawer;
+    const statusLabel = m.status==='ok'?'RUNNING':m.status==='warn'?'ATTENTION':m.status==='idle'?'IDLE':'DOWN';
+    document.getElementById('dDrawerSub').innerHTML = `${m.city} Plant · <span style="color:${statusColor(m.status)}">${statusLabel}</span> · ${m.shift}`;
+  }
+}
+
+/* ---------- INITIAL PAINT ---------- */
+(function seedEvents(){
+  const severities = ['alert','warn','warn','ok','alert','warn','ok','warn','alert','ok','warn','alert','warn','ok','ok'];
+  severities.forEach((sev, i)=>{
+    const m = meters[Math.floor(Math.random()*meters.length)];
+    const msg = randChoice(eventTemplates[sev]);
+    const minsAgo = (severities.length - i) * rand(2, 8);
+    const t = new Date(Date.now() - minsAgo*60000);
+    const time = t.toTimeString().slice(0,8);
+    if(sev==='alert'){ m.status='alert'; m.downtimeReason = randChoice(DOWNTIME_REASONS); }
+    else if(sev==='warn'){ m.status='warn'; }
+    eventLog.push({time, msg, severity:sev, meter:m, acked:false});
+  });
+})();
+(function seedInsights(){
+  for(let i=0;i<8;i++) generateInsight();
+})();
+updateKPIs(); renderCityBars(); renderTop5Least5(); renderFeed('feedOverview', eventLog.slice(0,30));
+initDowntimeState();
+requestAnimationFrame(()=>requestAnimationFrame(initDashboardCharts));
+setInterval(simulateTick, 4000);
+</script>
+</body>
+</html>
